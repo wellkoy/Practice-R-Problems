@@ -1,0 +1,122 @@
+###################
+# FakeData_Practice_Problem_3.R
+# Design: Robert Toms
+# Author: Cat Koy ^.^
+###################
+
+#####################
+# SCENARIO:
+# We're working on a group of studies that are going to look at associations between Salivary Estradiol levels and a few different variables.
+# We've been provided raw salivary hormone data (Estradiol.csv), but we need to go through and exclude any samples that aren't valid for one reason or another.
+
+
+####### Your mission, should you shoose to accept it: #########
+# - Use this fake dataset: Estradiol.csv
+# - and its data dictionary
+# - and make the following exclusions:
+# - Samples must be between 0.01 - 32.0 pg/mL, inclusive. This is the range of the saliva test's test sensitivity.
+# - Samples must be good quality.
+# - Subjects must not have been on Birth Control when they were providing a saliva sample.
+# - 
+# - Once you've made these exclusions, recompute EstradiolMean. If the subject has only 1 valid sample, use that value.
+# - Get me a count of the number of timepoints with valid Estradiol data
+# - Get me a count of the number of subjects with any valid Estradiol data.
+# - Write the data with exclusions implemented to a csv file.
+
+# EXTRA CREDIT: Get counts of how many subjects and timepoints were excluded, in order, due to each exclusion.
+
+####### TIPS
+# These "tidyverse" functions may come in handy (and potentially others, get creative!), 
+# and you may need to use them multiple times:
+# mutate()
+# if_else()
+# is.na()
+# nrow()
+# table()
+
+############# START YOUR WORK BELOW #######################
+################### GOOD LUCK #############################
+
+library(tidyverse)
+library(dplyr)
+
+# read data
+library(readxl)
+data <- read_excel("Estradiol.xlsx")
+
+# Apply exclusions and recompute EstradiolMean
+data_clean <- data
+
+# Mark Sample1 as valid if it meets all criteria
+data_clean <- mutate(data_clean,
+                     Sample1_valid = if_else(
+                       !is.na(Sample1) & 
+                         Sample1 >= 0.01 & 
+                         Sample1 <= 32.0 & 
+                         Sample1_Good_Quality_Y1N0 == 1 & 
+                         Used_Birth_Control_Y1N0 == 0,
+                       TRUE, FALSE
+                     )
+)
+
+# Mark Sample2 as valid if it meets all criteria
+data_clean <- mutate(data_clean,
+                     Sample2_valid = if_else(
+                       !is.na(Sample2) & 
+                         Sample2 >= 0.01 & 
+                         Sample2 <= 32.0 & 
+                         Sample2_Good_Quality_Y1N0 == 1 & 
+                         Used_Birth_Control_Y1N0 == 0,
+                       TRUE, FALSE
+                     )
+)
+
+# Set invalid samples to NA
+data_clean <- mutate(data_clean,
+                     Sample1_clean = if_else(Sample1_valid, Sample1, NA_real_)
+)
+
+data_clean <- mutate(data_clean,
+                     Sample2_clean = if_else(Sample2_valid, Sample2, NA_real_)
+)
+
+# Recompute EstradiolMean
+data_clean <- mutate(data_clean,
+                     EstradiolMean_new = if_else(
+                       !is.na(Sample1_clean) & !is.na(Sample2_clean),
+                       (Sample1_clean + Sample2_clean) / 2,
+                       if_else(!is.na(Sample1_clean), Sample1_clean,
+                               if_else(!is.na(Sample2_clean), Sample2_clean, NA_real_)
+                       )
+                     )
+)
+
+# Keep only rows where at least one sample is valid
+data_clean <- data_clean[data_clean$Sample1_valid | data_clean$Sample2_valid, ]
+
+
+# Count timepoints (sessions) with valid Estradiol data
+n_timepoints <- nrow(data_clean)
+cat("Number of timepoints with valid Estradiol data:", n_timepoints, "\n")
+
+
+# Count unique subjects with any valid Estradiol data
+n_subjects <- length(table(data_clean$participant_id))
+cat("Number of subjects with any valid Estradiol data:", n_subjects, "\n")
+
+
+# Prepare final dataset for export
+data_final <- data_clean[, c("participant_id", "session_id", 
+                             "EstradiolMean_new", "Sample1_clean", 
+                             "Sample2_clean", "Sample1_Good_Quality_Y1N0", 
+                             "Sample2_Good_Quality_Y1N0", "Used_Birth_Control_Y1N0")]
+
+# Rename EstradiolMean_new back to EstradiolMean
+names(data_final)[names(data_final) == "EstradiolMean_new"] <- "EstradiolMean"
+names(data_final)[names(data_final) == "Sample1_clean"] <- "Sample1"
+names(data_final)[names(data_final) == "Sample2_clean"] <- "Sample2"
+
+
+# Write to CSV
+write.csv(data_final, "Estradiol_cleaned.csv", row.names = FALSE)
+cat("Cleaned data written to: Estradiol_cleaned.csv\n")
